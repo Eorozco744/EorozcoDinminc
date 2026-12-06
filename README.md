@@ -1,1 +1,1 @@
-# EorozcoDinminc
+# EorozcoDinamica Estructural.
