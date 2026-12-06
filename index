@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D de Dinámica Estructural — 1GDL (Completo + Paso a Paso)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-math { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { opacity: 0.7; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-sky-500 selection:text-white">
+
+  <!-- HEADER -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <i class="fa-solid fa-building-columns text-white text-lg"></i>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+          Dinámica Estructural <span class="text-sky-400">1GDL / SDOF</span>
+        </h1>
+        <p class="text-xs text-slate-400">Simulador 3D • Regímenes de Amortiguamiento • Forzada &amp; Sísmica • Espectro R<sub>d</sub> • Paso a Paso</p>
+      </div>
+    </div>
+
+    <!-- EJEMPLOS RÁPIDOS (TODOS LOS REGÍMENES + FORZADA + RESONANCIA + SISMO + ROTACIÓN) -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button onclick="cargarPreset('no_amort')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-sky-600/25 hover:text-sky-300 border border-slate-700 hover:border-sky-500/50 transition">
+        No Amort. (ζ=0)
+      </button>
+      <button onclick="cargarPreset('subamort')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+        Subamortiguado
+      </button>
+      <button onclick="cargarPreset('critico')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition">
+        Crít. Amort. (ζ=1)
+      </button>
+      <button onclick="cargarPreset('sobreamort')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/40 transition">
+        Sobreamortiguado
+      </button>
+      <button onclick="cargarPreset('forzada_amort')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-amber-600/25 hover:text-amber-300 border border-slate-700 hover:border-amber-500/50 transition">
+        <i class="fa-solid fa-bolt mr-1 text-amber-400"></i>Forzada
+      </button>
+      <button onclick="cargarPreset('resonancia')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-rose-600/25 hover:text-rose-300 border border-slate-700 hover:border-rose-500/50 transition">
+        Resonancia
+      </button>
+      <button onclick="cargarPreset('sismo_base')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-teal-600/25 hover:text-teal-300 border border-slate-700 hover:border-teal-500/50 transition">
+        Sismo ü<sub>g</sub>
+      </button>
+      <button onclick="cargarPreset('rotacion')" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-indigo-600/25 hover:text-indigo-300 border border-slate-700 hover:border-indigo-500/50 transition">
+        Rotación θ(t)
+      </button>
+      <button onclick="exportarCSV()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow transition flex items-center gap-1.5">
+        <i class="fa-solid fa-file-csv"></i> CSV
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1800px] w-full mx-auto">
+
+    <!-- PANEL IZQUIERDO -->
+    <aside class="lg:col-span-4 xl:col-span-3 space-y-4">
+
+      <!-- 1. GRADO DE LIBERTAD -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          1. Grado de Libertad (GDL)
+        </label>
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+          <button id="btn-modo-traslacion" onclick="setModo('traslacion')" class="py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition bg-sky-600 text-white shadow">
+            <i class="fa-solid fa-arrows-left-right"></i> Traslación u(t)
+          </button>
+          <button id="btn-modo-rotacion" onclick="setModo('rotacion')" class="py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition text-slate-400 hover:text-white">
+            <i class="fa-solid fa-rotate"></i> Rotación θ(t)
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. PROPIEDADES DINÁMICAS -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            2. Propiedades Dinámicas
+          </label>
+          <span class="text-[11px] text-sky-400 font-mono">ωn = 2π·fn = √(k/m)</span>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">¿Qué dato base conoces?</label>
+          <select id="tipo-entrada-base" onchange="actualizarInputsBase()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-sky-500">
+            <option value="Tn">Período Natural Tn (s)</option>
+            <option value="fn">Frecuencia Cíclica Natural fn (Hz)</option>
+            <option value="wn">Frecuencia Circular Natural ωn (rad/s)</option>
+            <option value="mk" id="opt-mk">Masa (m) y Rigidez (k)</option>
+          </select>
+        </div>
+
+        <div id="grupo-frecuencia" class="space-y-2">
+          <div>
+            <label id="lbl-freq-val" class="block text-xs font-medium text-slate-300 mb-1">Período Natural Tn [s]</label>
+            <input type="number" id="inp-freq-val" step="any" min="0.01" value="1.2" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label id="lbl-masa-opcional" class="block text-xs font-medium text-slate-400 mb-1">Masa m [kg] <span class="text-[10px] text-slate-500">(para k, c y carga sísmica)</span></label>
+            <input type="number" id="inp-masa-opcional" step="any" min="0.01" value="1000" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div id="grupo-mk" class="hidden grid grid-cols-2 gap-2">
+          <div>
+            <label id="lbl-m" class="block text-xs font-medium text-slate-300 mb-1">Masa m [kg]</label>
+            <input type="number" id="inp-m" step="any" min="0.01" value="5000" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label id="lbl-k" class="block text-xs font-medium text-slate-300 mb-1">Rigidez k [N/m]</label>
+            <input type="number" id="inp-k" step="any" min="0.01" value="200000" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-center">
+            <div class="text-[10px] text-slate-400">Período Tn</div>
+            <div id="badge-Tn" class="text-xs font-mono font-semibold text-white">1.200 s</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-center">
+            <div class="text-[10px] text-slate-400">Frec. fn</div>
+            <div id="badge-fn" class="text-xs font-mono font-semibold text-sky-400">0.833 Hz</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-center">
+            <div class="text-[10px] text-slate-400">Frec. ωn</div>
+            <div id="badge-wn" class="text-xs font-mono font-semibold text-indigo-400">5.236 rad/s</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. AMORTIGUAMIENTO -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            3. Amortiguamiento
+          </label>
+          <span id="badge-regimen" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            Subamortiguado
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Ingresar mediante:</label>
+            <select id="tipo-amort" onchange="actualizarInputsAmort()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="zeta">Razón ζ (ej. 0.05)</option>
+              <option value="c" id="opt-c">Coeficiente c [N·s/m]</option>
+            </select>
+          </div>
+          <div id="box-zeta">
+            <label class="block text-xs font-medium text-slate-300 mb-1">Razón ζ (0 = libre)</label>
+            <input type="number" id="inp-zeta" step="0.01" min="0" value="0.05" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-emerald-300 focus:outline-none focus:border-sky-500" />
+          </div>
+          <div id="box-c" class="hidden">
+            <label id="lbl-c" class="block text-xs font-medium text-slate-300 mb-1">Coeficiente c</label>
+            <input type="number" id="inp-c" step="any" min="0" value="523.6" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-emerald-300 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="setZetaRapido(0)" class="py-1.5 px-2 text-[11px] rounded-lg bg-slate-800 hover:bg-sky-600/20 hover:text-sky-300 text-slate-300 border border-slate-700 transition">No Amort. (ζ=0)</button>
+          <button onclick="setZetaRapido(0.05)" class="py-1.5 px-2 text-[11px] rounded-lg bg-slate-800 hover:bg-emerald-600/20 hover:text-emerald-300 text-slate-300 border border-slate-700 transition">Subamort. (ζ=0.05)</button>
+          <button onclick="setZetaRapido(1.0)" class="py-1.5 px-2 text-[11px] rounded-lg bg-slate-800 hover:bg-amber-600/20 hover:text-amber-300 text-slate-300 border border-slate-700 transition">Crítico (ζ=1.0)</button>
+          <button onclick="setZetaRapido(1.5)" class="py-1.5 px-2 text-[11px] rounded-lg bg-slate-800 hover:bg-purple-600/20 hover:text-purple-300 text-slate-300 border border-slate-700 transition">Sobreamort. (ζ=1.5)</button>
+        </div>
+      </div>
+
+      <!-- 4. CONDICIONES INICIALES Y CARGA FORZADA -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+          4. Condiciones Iniciales y Carga Forzada
+        </label>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label id="lbl-q0" class="block text-xs font-medium text-slate-300 mb-1">Desplaz. u₀ [m]</label>
+            <input type="number" id="inp-q0" step="0.01" value="0.08" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label id="lbl-qd0" class="block text-xs font-medium text-slate-300 mb-1">Velocidad u'₀ [m/s]</label>
+            <input type="number" id="inp-qd0" step="0.05" value="0.0" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span id="lbl-carga-titulo" class="text-xs font-semibold text-amber-300">Carga Forzada Armónica</span>
+            <span class="text-[10px] text-slate-400">(0 = Vibración Libre)</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Tipo de carga</label>
+              <select id="tipo-carga" onchange="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500">
+                <option value="seno">Armónica F₀·sin(ωf·t)</option>
+                <option value="coseno">Armónica F₀·cos(ωf·t)</option>
+                <option value="sismo" id="opt-sismo">Base üg₀·sin(ωf·t)</option>
+              </select>
+            </div>
+            <div>
+              <label id="lbl-F0" class="block text-[11px] text-slate-400 mb-1">Amplitud F₀ [N] / üg₀ [m/s²]</label>
+              <input type="number" id="inp-F0" step="any" min="0" value="0" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono text-amber-300 focus:outline-none focus:border-amber-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Frec. forzada ωf [rad/s]</label>
+              <input type="number" id="inp-wf" step="any" min="0" value="5.236" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono text-amber-300 focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-2.5 py-1 flex flex-col justify-center">
+              <span class="text-[10px] text-slate-400">Relación β = ωf/ωn | Rd</span>
+              <span id="badge-beta-rd" class="text-xs font-mono font-semibold text-amber-300">Libre (F₀=0)</span>
+            </div>
+          </div>
+          <p id="aviso-sismo-rot" class="hidden text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+            En modo Rotación θ(t) la carga forzada se interpreta como momento armónico M(t); para excitación sísmica de base üg(t) usa Traslación u(t).
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Duración de simulación t_max [s]</label>
+          <input type="number" id="inp-tmax" step="1" min="1" max="120" value="10" oninput="calcularYActualizar()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- COLUMNA DERECHA -->
+    <section class="lg:col-span-8 xl:col-span-9 space-y-4">
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+        <!-- VISOR 3D -->
+        <div class="xl:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+          <div class="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">Modelo Estructural 3D Animado</h2>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="setCamara3D('iso')" class="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Iso</button>
+              <button onclick="setCamara3D('frontal')" class="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Frontal</button>
+              <button onclick="setCamara3D('superior')" class="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Planta</button>
+              <button id="btn-auto-rotar" onclick="toggleAutoRotar()" class="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-sky-600/30 text-sky-300 border border-slate-700 flex items-center gap-1">
+                <i class="fa-solid fa-sync"></i> Girar 3D
+              </button>
+            </div>
+          </div>
+
+          <div id="contenedor-3d" class="relative w-full h-[350px] sm:h-[390px] bg-slate-950 cursor-grab active:cursor-grabbing">
+            <div class="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-2 pointer-events-none space-y-0.5">
+              <div class="text-[11px] font-mono text-slate-400">Tiempo t: <span id="hud-t" class="text-white font-semibold">0.00 s</span></div>
+              <div class="text-[11px] font-mono text-slate-400"><span id="hud-lbl-q">Desplaz. u(t)</span>: <span id="hud-q" class="text-sky-400 font-semibold">0.0000 m</span></div>
+              <div class="text-[11px] font-mono text-slate-400"><span id="hud-lbl-qd">Veloc. u'(t)</span>: <span id="hud-qd" class="text-emerald-400 font-semibold">0.0000 m/s</span></div>
+              <div id="hud-carga-fila" class="hidden text-[11px] font-mono text-amber-300">Carga F_ef(t): <span id="hud-f" class="font-semibold">0.0 N</span></div>
+            </div>
+
+            <div class="absolute bottom-2.5 right-3 z-10 text-[10px] text-slate-400 bg-slate-950/75 px-2.5 py-1 rounded-lg border border-slate-800 pointer-events-none">
+              <span class="inline-block w-2 h-2 rounded-full bg-rose-500 mr-1"></span>Amortiguador viscoso 3D (c &gt; 0) • Arrastra para rotar
+            </div>
+          </div>
+
+          <div class="px-4 py-2.5 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <button id="btn-play-pause" onclick="togglePlay()" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow transition">
+                <i id="icon-play-pause" class="fa-solid fa-pause"></i> <span id="txt-play-pause">Pausar</span>
+              </button>
+              <button onclick="reiniciarAnimacion()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+                <i class="fa-solid fa-backward-step mr-1"></i> t = 0
+              </button>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] text-slate-400">Velocidad:</span>
+                <select id="sel-velocidad" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white">
+                  <option value="0.25">0.25x</option>
+                  <option value="0.5">0.5x</option>
+                  <option value="1" selected>1.0x</option>
+                  <option value="1.5">1.5x</option>
+                  <option value="2">2.0x</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] text-slate-400">Escala:</span>
+                <input type="range" id="rng-escala" min="0.5" max="3" step="0.1" value="1.5" class="w-20 accent-sky-500 cursor-pointer" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GRÁFICAS 2D -->
+        <div class="xl:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+          <div class="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">Gráficas de Respuesta</h2>
+            <div class="flex gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <button id="tab-graf-tiempo" onclick="setTabGrafica('tiempo')" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-600 text-white">
+                Tiempo
+              </button>
+              <button id="tab-graf-fase" onclick="setTabGrafica('fase')" class="px-2.5 py-1 text-[11px] font-medium rounded-md text-slate-400 hover:text-white">
+                Fase
+              </button>
+              <button id="tab-graf-espectro" onclick="setTabGrafica('espectro')" class="px-2.5 py-1 text-[11px] font-medium rounded-md text-slate-400 hover:text-white">
+                Espectro R<sub>d</sub>
+              </button>
+            </div>
+          </div>
+
+          <div class="relative flex-1 p-3 flex items-center justify-center bg-slate-950 min-h-[340px]">
+            <canvas id="canvas-grafica" class="w-full h-full block"></canvas>
+          </div>
+
+          <div class="px-4 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+            <span id="leyenda-grafica"><span class="inline-block w-2.5 h-0.5 bg-sky-400 mr-1 align-middle"></span> Respuesta &nbsp; <span class="inline-block w-2.5 h-0.5 bg-rose-400 mr-1 align-middle"></span> Envolvente / Estacionaria</span>
+            <span>Punto rojo = instante actual</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- MEMORIA DE CÁLCULO PASO A PASO (DESPLEGADA DEBAJO DE LA VISUALIZACIÓN) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <i class="fa-solid fa-square-root-variable"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-white">Resolución Analítica Paso a Paso (Ecuación de Movimiento, Fórmulas y Sustitución)</h2>
+              <p class="text-xs text-slate-400">Verificación exacta de solución homogénea y particular para todos los regímenes de amortiguamiento</p>
+            </div>
+          </div>
+          <button onclick="copiarResultados()" id="btn-copiar" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+            <i class="fa-regular fa-copy"></i> Copiar procedimiento
+          </button>
+        </div>
+
+        <div id="contenedor-pasos" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    const estado = {
+      modo: 'traslacion',
+      datos: {
+        m: 1000, k: 27415.57, wn: 5.235987, fn: 0.833333, Tn: 1.2,
+        zeta: 0.05, c: 523.6, ccr: 10471.98,
+        q0: 0.08, qd0: 0.0, F0: 0, ampEntrada: 0, wf: 5.236, tipoCarga: 'seno', tmax: 10,
+        wd: 5.229, Td: 1.2015, escenario: '', s1Str: '', s2Str: '',
+        ecuacionMovStr: '', ecuacionMovNumStr: '', formulaTeoricaStr: '',
+        constantesStr: '', ecuacionStr: '',
+        beta: 0, Rd: 1, qst: 0, thetaFase: 0,
+        esResonancia: false, cortanteMax: 0, esSismo: false
+      },
+      serieTiempo: {
+        t: [], q: [], qd: [], fInst: [], envPos: [], envNeg: [],
+        maxAbsQ: 0.1, maxAbsQd: 0.1
+      },
+      animacion: {
+        jugando: true, tActual: 0, ultimoFrame: performance.now(),
+        autoRotar: false, tabGrafica: 'tiempo'
+      }
+    };
+
+    function setModo(nuevoModo) {
+      estado.modo = nuevoModo;
+      const btnTras = document.getElementById('btn-modo-traslacion');
+      const btnRot = document.getElementById('btn-modo-rotacion');
+      const tipoCargaSel = document.getElementById('tipo-carga');
+      const optSismo = document.getElementById('opt-sismo');
+      const avisoRot = document.getElementById('aviso-sismo-rot');
+
+      if (nuevoModo === 'traslacion') {
+        btnTras.className = "py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition bg-sky-600 text-white shadow";
+        btnRot.className = "py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition text-slate-400 hover:text-white";
+        document.getElementById('opt-mk').textContent = "Masa (m) y Rigidez (k)";
+        document.getElementById('lbl-masa-opcional').innerHTML = 'Masa m [kg] <span class="text-[10px] text-slate-500">(para k, c y carga sísmica)</span>';
+        document.getElementById('lbl-m').textContent = "Masa m [kg]";
+        document.getElementById('lbl-k').textContent = "Rigidez k [N/m]";
+        document.getElementById('opt-c').textContent = "Coeficiente c [N·s/m]";
+        document.getElementById('lbl-c').textContent = "Coef. c [N·s/m]";
+        document.getElementById('lbl-q0').textContent = "Desplaz. u₀ [m]";
+        document.getElementById('lbl-qd0').textContent = "Velocidad u'₀ [m/s]";
+        document.getElementById('lbl-carga-titulo').textContent = "Carga Forzada Armónica";
+        document.getElementById('lbl-F0').textContent = "Amplitud F₀ [N] / üg₀ [m/s²]";
+        document.getElementById('hud-lbl-q').textContent = "Desplaz. u(t)";
+        document.getElementById('hud-lbl-qd').textContent = "Veloc. u'(t)";
+        optSismo.disabled = false;
+        avisoRot.classList.add('hidden');
+      } else {
+        btnRot.className = "py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition bg-purple-600 text-white shadow";
+        btnTras.className = "py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition text-slate-400 hover:text-white";
+        document.getElementById('opt-mk').textContent = "Inercia (Im) y Rigidez (kθ)";
+        document.getElementById('lbl-masa-opcional').innerHTML = 'Inercia Im [kg·m²] <span class="text-[10px] text-slate-500">(para hallar kθ y cθ)</span>';
+        document.getElementById('lbl-m').textContent = "Inercia Im [kg·m²]";
+        document.getElementById('lbl-k').textContent = "Rigidez kθ [N·m/rad]";
+        document.getElementById('opt-c').textContent = "Coeficiente cθ [N·m·s/rad]";
+        document.getElementById('lbl-c').textContent = "Coef. cθ [N·m·s/rad]";
+        document.getElementById('lbl-q0').textContent = "Rotación θ₀ [rad]";
+        document.getElementById('lbl-qd0').textContent = "Vel. Ang. θ'₀ [rad/s]";
+        document.getElementById('lbl-carga-titulo').textContent = "Momento Forzado Armónico";
+        document.getElementById('lbl-F0').textContent = "Amplitud M₀ [N·m]";
+        document.getElementById('hud-lbl-q').textContent = "Rotación θ(t)";
+        document.getElementById('hud-lbl-qd').textContent = "Vel. Ang. θ'(t)";
+        if (tipoCargaSel.value === 'sismo') tipoCargaSel.value = 'seno';
+        optSismo.disabled = true;
+        avisoRot.classList.remove('hidden');
+      }
+      actualizarVisibilidadModelo3D();
+      calcularYActualizar();
+    }
+
+    function actualizarInputsBase() {
+      const tipo = document.getElementById('tipo-entrada-base').value;
+      const grpFreq = document.getElementById('grupo-frecuencia');
+      const grpMk = document.getElementById('grupo-mk');
+      const lblFreq = document.getElementById('lbl-freq-val');
+
+      if (tipo === 'mk') {
+        grpFreq.classList.add('hidden');
+        grpMk.classList.remove('hidden');
+      } else {
+        grpFreq.classList.remove('hidden');
+        grpMk.classList.add('hidden');
+        if (tipo === 'Tn') lblFreq.textContent = "Período Natural Tn [s]";
+        if (tipo === 'fn') lblFreq.textContent = "Frecuencia Cíclica Natural fn [Hz]";
+        if (tipo === 'wn') lblFreq.textContent = "Frecuencia Circular Natural ωn [rad/s]";
+      }
+      calcularYActualizar();
+    }
+
+    function actualizarInputsAmort() {
+      const tipo = document.getElementById('tipo-amort').value;
+      document.getElementById('box-zeta').classList.toggle('hidden', tipo !== 'zeta');
+      document.getElementById('box-c').classList.toggle('hidden', tipo === 'zeta');
+      calcularYActualizar();
+    }
+
+    function setZetaRapido(val) {
+      document.getElementById('tipo-amort').value = 'zeta';
+      actualizarInputsAmort();
+      document.getElementById('inp-zeta').value = val;
+      calcularYActualizar();
+    }
+
+    function cargarPreset(nombre) {
+      if (nombre === 'no_amort') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'Tn'; actualizarInputsBase();
+        document.getElementById('inp-freq-val').value = 1.2;
+        document.getElementById('inp-masa-opcional').value = 1000;
+        setZetaRapido(0.0);
+        document.getElementById('inp-q0').value = 0.08; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('inp-F0').value = 0; document.getElementById('inp-tmax').value = 10;
+      } else if (nombre === 'subamort') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'Tn'; actualizarInputsBase();
+        document.getElementById('inp-freq-val').value = 1.2;
+        document.getElementById('inp-masa-opcional').value = 1000;
+        setZetaRapido(0.05);
+        document.getElementById('inp-q0').value = 0.08; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('inp-F0').value = 0; document.getElementById('inp-tmax').value = 10;
+      } else if (nombre === 'critico') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 1000; document.getElementById('inp-k').value = 25000;
+        setZetaRapido(1.0);
+        document.getElementById('inp-q0').value = 0.10; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('inp-F0').value = 0; document.getElementById('inp-tmax').value = 6;
+      } else if (nombre === 'sobreamort') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 1000; document.getElementById('inp-k').value = 25000;
+        setZetaRapido(1.5);
+        document.getElementById('inp-q0').value = 0.10; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('inp-F0').value = 0; document.getElementById('inp-tmax').value = 6;
+      } else if (nombre === 'forzada_amort') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 2000; document.getElementById('inp-k').value = 80000;
+        setZetaRapido(0.05);
+        document.getElementById('inp-q0').value = 0.0; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('tipo-carga').value = 'seno';
+        document.getElementById('inp-F0').value = 2400;
+        document.getElementById('inp-wf').value = 8.5;
+        document.getElementById('inp-tmax').value = 12;
+      } else if (nombre === 'resonancia') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 1000; document.getElementById('inp-k').value = 40000;
+        setZetaRapido(0.0);
+        document.getElementById('inp-q0').value = 0.0; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('tipo-carga').value = 'seno';
+        document.getElementById('inp-F0').value = 800;
+        document.getElementById('inp-wf').value = 6.3246;
+        document.getElementById('inp-tmax').value = 8;
+      } else if (nombre === 'sismo_base') {
+        setModo('traslacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 4000; document.getElementById('inp-k').value = 100000;
+        setZetaRapido(0.05);
+        document.getElementById('inp-q0').value = 0.0; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('tipo-carga').value = 'sismo';
+        document.getElementById('inp-F0').value = 2.5;
+        document.getElementById('inp-wf').value = 5.0;
+        document.getElementById('inp-tmax').value = 10;
+      } else if (nombre === 'rotacion') {
+        setModo('rotacion');
+        document.getElementById('tipo-entrada-base').value = 'mk'; actualizarInputsBase();
+        document.getElementById('inp-m').value = 1200; document.getElementById('inp-k').value = 48000;
+        setZetaRapido(0.06);
+        document.getElementById('inp-q0').value = 0.0; document.getElementById('inp-qd0').value = 0.0;
+        document.getElementById('tipo-carga').value = 'seno';
+        document.getElementById('inp-F0').value = 900;
+        document.getElementById('inp-wf').value = 5.0;
+        document.getElementById('inp-tmax').value = 10;
+      }
+      calcularYActualizar();
+      reiniciarAnimacion();
+    }
+
+    function calcularYActualizar() {
+      const tipoBase = document.getElementById('tipo-entrada-base').value;
+      let m = 1000, k = 10000, wn = 1, fn = 1, Tn = 1;
+
+      if (tipoBase === 'mk') {
+        m = Math.max(1e-6, parseFloat(document.getElementById('inp-m').value) || 1000);
+        k = Math.max(1e-6, parseFloat(document.getElementById('inp-k').value) || 10000);
+        wn = Math.sqrt(k / m);
+        fn = wn / (2 * Math.PI);
+        Tn = 1.0 / fn;
+      } else {
+        const val = Math.max(1e-6, parseFloat(document.getElementById('inp-freq-val').value) || 1.0);
+        m = Math.max(1e-6, parseFloat(document.getElementById('inp-masa-opcional').value) || 1000);
+        if (tipoBase === 'Tn') { Tn = val; fn = 1.0 / Tn; wn = 2 * Math.PI * fn; }
+        else if (tipoBase === 'fn') { fn = val; Tn = 1.0 / fn; wn = 2 * Math.PI * fn; }
+        else { wn = val; fn = wn / (2 * Math.PI); Tn = 1.0 / fn; }
+        k = m * wn * wn;
+      }
+
+      const tipoAmort = document.getElementById('tipo-amort').value;
+      const ccr = 2 * m * wn;
+      let zeta = 0, c = 0;
+      if (tipoAmort === 'zeta') {
+        zeta = Math.max(0, parseFloat(document.getElementById('inp-zeta').value) || 0);
+        c = zeta * ccr;
+      } else {
+        c = Math.max(0, parseFloat(document.getElementById('inp-c').value) || 0);
+        zeta = c / ccr;
+      }
+
+      const q0 = parseFloat(document.getElementById('inp-q0').value) || 0;
+      const qd0 = parseFloat(document.getElementById('inp-qd0').value) || 0;
+      const ampEntrada = Math.max(0, parseFloat(document.getElementById('inp-F0').value) || 0);
+      let tipoCarga = document.getElementById('tipo-carga').value;
+      if (estado.modo === 'rotacion' && tipoCarga === 'sismo') {
+        tipoCarga = 'seno';
+        document.getElementById('tipo-carga').value = 'seno';
+      }
+
+      const esRot = (estado.modo === 'rotacion');
+      const esSismo = (tipoCarga === 'sismo' && !esRot);
+      // Ecuación relativa ante sismo: m*u'' + c*u' + k*u = -m*üg(t) => F_ef,0 = -m*üg0
+      const F0 = esSismo ? (-m * ampEntrada) : ampEntrada;
+      const wf = Math.max(0, parseFloat(document.getElementById('inp-wf').value) || 0);
+      const tmax = Math.max(1, Math.min(120, parseFloat(document.getElementById('inp-tmax').value) || 10));
+
+      const simQ = esRot ? 'θ' : 'u';
+      const simM = esRot ? 'Im' : 'm';
+      const simC = esRot ? 'cθ' : 'c';
+      const simK = esRot ? 'kθ' : 'k';
+
+      // Ecuación diferencial de movimiento simbólica y numérica
+      let ladoDerSim = '0', ladoDerNum = '0';
+      if (Math.abs(F0) > 1e-12) {
+        if (esSismo) {
+          ladoDerSim = `-m·üg₀·sin(ωf·t)`;
+          ladoDerNum = `${F0.toFixed(1)}·sin(${wf.toFixed(3)}t)`;
+        } else if (tipoCarga === 'coseno') {
+          ladoDerSim = `${esRot ? 'M₀' : 'F₀'}·cos(ωf·t)`;
+          ladoDerNum = `${F0.toFixed(1)}·cos(${wf.toFixed(3)}t)`;
+        } else {
+          ladoDerSim = `${esRot ? 'M₀' : 'F₀'}·sin(ωf·t)`;
+          ladoDerNum = `${F0.toFixed(1)}·sin(${wf.toFixed(3)}t)`;
+        }
+      }
+      const ecuacionMovStr = `${simM}·${simQ}''(t) + ${simC}·${simQ}'(t) + ${simK}·${simQ}(t) = ${ladoDerSim}`;
+      const ecuacionMovNumStr = `${m.toFixed(1)}·${simQ}'' + ${c.toFixed(2)}·${simQ}' + ${k.toFixed(1)}·${simQ} = ${ladoDerNum}`;
+
+      // Raíces de la ecuación característica s^2 + 2*zeta*wn*s + wn^2 = 0
+      const disc = zeta * zeta - 1.0;
+      let s1Str = '', s2Str = '', s1Real = 0, s2Real = 0;
+      if (zeta === 0) {
+        s1Str = `+${wn.toFixed(4)}i`;
+        s2Str = `-${wn.toFixed(4)}i`;
+      } else if (disc < -1e-9) {
+        const re = -zeta * wn;
+        const im = wn * Math.sqrt(1 - zeta * zeta);
+        s1Str = `${re.toFixed(4)} + ${im.toFixed(4)}i`;
+        s2Str = `${re.toFixed(4)} - ${im.toFixed(4)}i`;
+      } else if (Math.abs(disc) <= 1e-9) {
+        s1Real = -wn; s2Real = -wn;
+        s1Str = `${s1Real.toFixed(4)}`;
+        s2Str = `${s2Real.toFixed(4)} (raíz doble)`;
+      } else {
+        s1Real = -zeta * wn + wn * Math.sqrt(disc);
+        s2Real = -zeta * wn - wn * Math.sqrt(disc);
+        s1Str = `${s1Real.toFixed(4)}`;
+        s2Str = `${s2Real.toFixed(4)}`;
+      }
+
+      const N = 1200;
+      const tArr = new Array(N);
+      const qArr = new Array(N);
+      const qdArr = new Array(N);
+      const fArr = new Array(N);
+      const envPos = new Array(N);
+      const envNeg = new Array(N);
+
+      const wd = wn * Math.sqrt(Math.max(0, 1 - zeta * zeta));
+      const Td = wd > 0 ? (2 * Math.PI / wd) : Infinity;
+      const beta = wf / wn;
+      const qst = F0 / k;
+      const denomRd = Math.sqrt(Math.pow(1 - beta * beta, 2) + Math.pow(2 * zeta * beta, 2));
+      const Rd = denomRd > 1e-9 ? (1.0 / denomRd) : Infinity;
+      const thetaFase = Math.atan2(2 * zeta * beta, 1 - beta * beta);
+
+      let escenario = '';
+      let formulaTeoricaStr = '';
+      let constantesStr = '';
+      let ecuacionStr = '';
+      let esResonancia = false;
+
+      const evalCarga = (t) => {
+        if (Math.abs(F0) < 1e-12) return 0;
+        if (tipoCarga === 'coseno') return F0 * Math.cos(wf * t);
+        return F0 * Math.sin(wf * t);
+      };
+
+      const evalHomogenea = (t, q0h, qd0h) => {
+        if (zeta === 0) {
+          const B = qd0h / wn;
+          return {
+            q: q0h * Math.cos(wn * t) + B * Math.sin(wn * t),
+            qd: -q0h * wn * Math.sin(wn * t) + qd0h * Math.cos(wn * t),
+            env: Math.hypot(q0h, B)
+          };
+        } else if (zeta > 0 && zeta < 1) {
+          const B = (qd0h + zeta * wn * q0h) / wd;
+          const env = Math.exp(-zeta * wn * t);
+          const qv = env * (q0h * Math.cos(wd * t) + B * Math.sin(wd * t));
+          const qdv = (-zeta * wn * qv) + env * (-q0h * wd * Math.sin(wd * t) + B * wd * Math.cos(wd * t));
+          return { q: qv, qd: qdv, env: env * Math.hypot(q0h, B) };
+        } else if (Math.abs(zeta - 1.0) <= 1e-6) {
+          const C2 = qd0h + wn * q0h;
+          const env = Math.exp(-wn * t);
+          return {
+            q: (q0h + C2 * t) * env,
+            qd: (C2 - wn * (q0h + C2 * t)) * env,
+            env: null
+          };
+        } else {
+          const C1 = (qd0h - s2Real * q0h) / (s1Real - s2Real);
+          const C2 = (s1Real * q0h - qd0h) / (s1Real - s2Real);
+          return {
+            q: C1 * Math.exp(s1Real * t) + C2 * Math.exp(s2Real * t),
+            qd: C1 * s1Real * Math.exp(s1Real * t) + C2 * s2Real * Math.exp(s2Real * t),
+            env: null
+          };
+        }
+      };
+
+      if (Math.abs(F0) < 1e-12) {
+        if (zeta === 0) {
+          escenario = 'Vibración Libre No Amortiguada (ζ = 0)';
+          const B = qd0 / wn;
+          formulaTeoricaStr = `${simQ}(t) = ${simQ}₀·cos(ωn·t) + (${simQ}'₀/ωn)·sin(ωn·t)`;
+          constantesStr = `A = ${q0.toFixed(4)}, B = ${qd0.toFixed(4)}/${wn.toFixed(3)} = ${B.toFixed(4)}`;
+          ecuacionStr = `${simQ}(t) = ${q0.toFixed(4)}·cos(${wn.toFixed(3)}t) + (${B.toFixed(4)})·sin(${wn.toFixed(3)}t)`;
+        } else if (zeta > 0 && zeta < 1) {
+          escenario = 'Vibración Libre Subamortiguada (0 < ζ < 1)';
+          const B = (qd0 + zeta * wn * q0) / wd;
+          formulaTeoricaStr = `${simQ}(t) = e^(-ζ·ωn·t) · [A·cos(ωd·t) + B·sin(ωd·t)]`;
+          constantesStr = `A = ${q0.toFixed(4)}, B = (${qd0.toFixed(4)} + ${zeta.toFixed(3)}·${wn.toFixed(3)}·${q0.toFixed(4)}) / ${wd.toFixed(3)} = ${B.toFixed(4)}`;
+          ecuacionStr = `${simQ}(t) = e^(-${(zeta * wn).toFixed(3)}t) · [${q0.toFixed(4)}·cos(${wd.toFixed(3)}t) + (${B.toFixed(4)})·sin(${wd.toFixed(3)}t)]`;
+        } else if (Math.abs(zeta - 1.0) <= 1e-6) {
+          escenario = 'Vibración Libre Críticamente Amortiguada (ζ = 1)';
+          const C2 = qd0 + wn * q0;
+          formulaTeoricaStr = `${simQ}(t) = (C₁ + C₂·t) · e^(-ωn·t)`;
+          constantesStr = `C₁ = ${q0.toFixed(4)}, C₂ = ${simQ}'₀ + ωn·${simQ}₀ = ${C2.toFixed(4)}`;
+          ecuacionStr = `${simQ}(t) = [${q0.toFixed(4)} + (${C2.toFixed(4)})·t] · e^(-${wn.toFixed(3)}t)`;
+        } else {
+          escenario = 'Vibración Libre Sobreamortiguada (ζ > 1)';
+          const C1 = (qd0 - s2Real * q0) / (s1Real - s2Real);
+          const C2 = (s1Real * q0 - qd0) / (s1Real - s2Real);
+          formulaTeoricaStr = `${simQ}(t) = C₁·e^(s₁·t) + C₂·e^(s₂·t)`;
+          constantesStr = `C₁ = (${simQ}'₀ - s₂·${simQ}₀)/(s₁ - s₂) = ${C1.toFixed(4)}, C₂ = (s₁·${simQ}₀ - ${simQ}'₀)/(s₁ - s₂) = ${C2.toFixed(4)}`;
+          ecuacionStr = `${simQ}(t) = (${C1.toFixed(4)})·e^(${s1Real.toFixed(3)}t) + (${C2.toFixed(4)})·e^(${s2Real.toFixed(3)}t)`;
+        }
+
+        for (let i = 0; i < N; i++) {
+          const t = (i / (N - 1)) * tmax;
+          const hRes = evalHomogenea(t, q0, qd0);
+          tArr[i] = t; fArr[i] = 0; qArr[i] = hRes.q; qdArr[i] = hRes.qd;
+          envPos[i] = hRes.env; envNeg[i] = hRes.env !== null ? -hRes.env : null;
+        }
+      } else if (zeta === 0 && Math.abs(beta - 1.0) < 0.015) {
+        // RESONANCIA PURA (corregido: para coseno qp'(0) = 0 exactamente)
+        esResonancia = true;
+        escenario = esSismo
+          ? 'Resonancia Sísmica de Base (β ≈ 1, ζ = 0)'
+          : 'Vibración Forzada en RESONANCIA PURA (β ≈ 1, ζ = 0)';
+
+        const esCos = (tipoCarga === 'coseno');
+        const q0h = q0;
+        const qd0h = qd0;
+        const Bh = qd0h / wn;
+
+        formulaTeoricaStr = esCos
+          ? `${simQ}(t) = ${simQ}_h(t) + (${simQ}_st/2)·ωn·t·sin(ωn·t)`
+          : `${simQ}(t) = ${simQ}_h(t) + (${simQ}_st/2)·[sin(ωn·t) - ωn·t·cos(ωn·t)]`;
+        constantesStr = `A_h = ${q0h.toFixed(4)}, B_h = ${Bh.toFixed(4)} (en t=0: ${simQ}_p(0)=0, ${simQ}'_p(0)=0)`;
+        ecuacionStr = esCos
+          ? `${simQ}(t) = ${q0h.toFixed(4)}·cos(${wn.toFixed(2)}t) + (${Bh.toFixed(4)})·sin(${wn.toFixed(2)}t) + (${(0.5 * qst * wn).toFixed(4)})·t·sin(${wn.toFixed(2)}t)`
+          : `${simQ}(t) = ${q0h.toFixed(4)}·cos(${wn.toFixed(2)}t) + (${Bh.toFixed(4)})·sin(${wn.toFixed(2)}t) + (${(0.5 * qst).toFixed(5)})·[sin(${wn.toFixed(2)}t) - ${wn.toFixed(2)}t·cos(${wn.toFixed(2)}t)]`;
+
+        for (let i = 0; i < N; i++) {
+          const t = (i / (N - 1)) * tmax;
+          const hRes = evalHomogenea(t, q0h, qd0h);
+          let qp = 0, qdp = 0;
+          if (!esCos) {
+            qp = 0.5 * qst * (Math.sin(wn * t) - wn * t * Math.cos(wn * t));
+            qdp = 0.5 * qst * wn * wn * t * Math.sin(wn * t);
+          } else {
+            qp = 0.5 * qst * wn * t * Math.sin(wn * t);
+            qdp = 0.5 * qst * wn * (Math.sin(wn * t) + wn * t * Math.cos(wn * t));
+          }
+          tArr[i] = t; fArr[i] = evalCarga(t);
+          qArr[i] = hRes.q + qp;
+          qdArr[i] = hRes.qd + qdp;
+          envPos[i] = 0.5 * Math.abs(qst) * wn * t + Math.hypot(q0h, Bh);
+          envNeg[i] = -envPos[i];
+        }
+      } else {
+        // FORZADA ARMÓNICA / SÍSMICA GENERAL
+        const esCos = (tipoCarga === 'coseno');
+        escenario = esSismo
+          ? `Vibración Sísmica Relativa (β = ${beta.toFixed(3)}, Rd = ${Rd.toFixed(2)})`
+          : (Math.abs(beta - 1.0) < 0.08
+              ? `Vibración Forzada cerca de Resonancia (β = ${beta.toFixed(3)}, Rd = ${Rd.toFixed(2)})`
+              : `Vibración Forzada Armónica (β = ${beta.toFixed(3)}, Rd = ${Rd.toFixed(2)})`);
+
+        const ampEst = qst * Rd;
+        const faseDeg = (thetaFase * 180 / Math.PI).toFixed(1);
+        const evalParticular = (t) => {
+          const arg = wf * t - thetaFase;
+          if (!esCos) {
+            return { q: ampEst * Math.sin(arg), qd: ampEst * wf * Math.cos(arg) };
+          } else {
+            return { q: ampEst * Math.cos(arg), qd: -ampEst * wf * Math.sin(arg) };
+          }
+        };
+
+        const p0 = evalParticular(0);
+        const q0h = q0 - p0.q;
+        const qd0h = qd0 - p0.qd;
+
+        formulaTeoricaStr = `${simQ}(t) = ${simQ}_h(t) + ${simQ}_st·Rd·${esCos ? 'cos' : 'sin'}(ωf·t - φ)`;
+        constantesStr = `${simQ}_h(0) = ${simQ}₀ - ${simQ}_p(0) = ${q0h.toFixed(5)}, ${simQ}'_h(0) = ${simQ}'₀ - ${simQ}'_p(0) = ${qd0h.toFixed(5)}`;
+        ecuacionStr = `${simQ}(t) = ${simQ}_h(t) + (${ampEst.toFixed(5)})·${esCos ? 'cos' : 'sin'}(${wf.toFixed(3)}t - ${faseDeg}°)`;
+
+        for (let i = 0; i < N; i++) {
+          const t = (i / (N - 1)) * tmax;
+          const hRes = evalHomogenea(t, q0h, qd0h);
+          const pRes = evalParticular(t);
+          tArr[i] = t; fArr[i] = evalCarga(t);
+          qArr[i] = hRes.q + pRes.q;
+          qdArr[i] = hRes.qd + pRes.qd;
+          envPos[i] = Math.abs(ampEst);
+          envNeg[i] = -Math.abs(ampEst);
+        }
+      }
+
+      let maxQ = 1e-6, maxQd = 1e-6, cortanteMax = 0;
+      for (let i = 0; i < N; i++) {
+        if (Math.abs(qArr[i]) > maxQ) maxQ = Math.abs(qArr[i]);
+        if (Math.abs(qdArr[i]) > maxQd) maxQd = Math.abs(qdArr[i]);
+        const vBase = Math.abs(k * qArr[i] + c * qdArr[i]);
+        if (vBase > cortanteMax) cortanteMax = vBase;
+      }
+
+      estado.datos = {
+        m, k, wn, fn, Tn, zeta, c, ccr, q0, qd0, F0, ampEntrada, tipoCarga, wf, tmax,
+        wd, Td, escenario, s1Str, s2Str, ecuacionMovStr, ecuacionMovNumStr,
+        formulaTeoricaStr, constantesStr, ecuacionStr, beta, Rd, qst, thetaFase,
+        esResonancia, cortanteMax, esSismo
+      };
+      estado.serieTiempo = {
+        t: tArr, q: qArr, qd: qdArr, fInst: fArr, envPos, envNeg,
+        maxAbsQ: maxQ, maxAbsQd: maxQd
+      };
+
+      document.getElementById('badge-Tn').textContent = `${Tn.toFixed(3)} s`;
+      document.getElementById('badge-fn').textContent = `${fn.toFixed(3)} Hz`;
+      document.getElementById('badge-wn').textContent = `${wn.toFixed(3)} rad/s`;
+      document.getElementById('badge-beta-rd').textContent = Math.abs(F0) > 1e-12
+        ? `β=${beta.toFixed(2)} | Rd=${esResonancia ? '∞' : Rd.toFixed(2)}`
+        : 'Libre (F₀=0)';
+
+      document.getElementById('hud-carga-fila').classList.toggle('hidden', Math.abs(F0) < 1e-12);
+
+      const badgeReg = document.getElementById('badge-regimen');
+      if (esResonancia) {
+        badgeReg.textContent = "RESONANCIA";
+        badgeReg.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse";
+      } else if (zeta === 0) {
+        badgeReg.textContent = "No Amortiguado (ζ=0)";
+        badgeReg.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30";
+      } else if (zeta < 1) {
+        badgeReg.textContent = `Subamortiguado (${(zeta * 100).toFixed(1)}%)`;
+        badgeReg.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+      } else if (Math.abs(zeta - 1.0) <= 1e-6) {
+        badgeReg.textContent = "Críticamente Amort. (ζ=1)";
+        badgeReg.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
+      } else {
+        badgeReg.textContent = `Sobreamortiguado (ζ=${zeta.toFixed(2)})`;
+        badgeReg.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30";
+      }
+
+      if (grupoAmortiguador) grupoAmortiguador.visible = (c > 1e-6);
+
+      renderizarPasosExplicacion();
+      dibujarGrafica2D();
+    }
+
+    function renderizarPasosExplicacion() {
+      const d = estado.datos;
+      const esRot = (estado.modo === 'rotacion');
+      const symM = esRot ? 'Im' : 'm';
+      const symK = esRot ? 'kθ' : 'k';
+      const symC = esRot ? 'cθ' : 'c';
+      const symF = esRot ? 'M₀' : 'F_ef,0';
+      const symQ = esRot ? 'θ' : 'u';
+      const unM = esRot ? 'kg·m²' : 'kg';
+      const unK = esRot ? 'N·m/rad' : 'N/m';
+      const unC = esRot ? 'N·m·s/rad' : 'N·s/m';
+      const unQ = esRot ? 'rad' : 'm';
+      const unF = esRot ? 'N·m' : 'N';
+
+      const bloqueForzada = Math.abs(d.F0) > 1e-12 ? `
+        <p class="pt-1.5 border-t border-slate-800/80"><span class="text-amber-400">• Deformación estática equivalente (${symQ}_st):</span><br>
+           ${symQ}_st = ${symF} / ${symK} = ${d.F0.toFixed(2)} / ${d.k.toFixed(2)} = <span class="text-white font-bold">${d.qst.toFixed(5)} ${unQ}</span>
+           ${d.esSismo ? `<br><span class="text-slate-400 text-[11px]">(m·u'' + c·u' + k·u = -m·üg(t) ⇒ F_ef,0 = -m·üg₀ = -${d.m.toFixed(0)}·${d.ampEntrada.toFixed(2)} = ${d.F0.toFixed(1)} N)</span>` : ''}</p>
+        <p><span class="text-amber-400">• Relación β y Factor de Amplificación Dinámica (Rd):</span><br>
+           β = ωf / ωn = ${d.wf.toFixed(3)} / ${d.wn.toFixed(3)} = <span class="text-white font-bold">${d.beta.toFixed(4)}</span><br>
+           ${d.esResonancia
+             ? `<span class="text-rose-400 font-bold">Resonancia pura (β ≈ 1, ζ = 0): amplitud creciente linealmente con t.</span>`
+             : `Rd = 1 / √[(1 - β²)² + (2·ζ·β)²] = <span class="text-amber-300 font-bold">${d.Rd.toFixed(4)}</span> &nbsp;|&nbsp; φ = ${(d.thetaFase * 180 / Math.PI).toFixed(2)}°`}
+        </p>
+      ` : '';
+
+      const html = `
+        <div class="md:col-span-2 bg-slate-950/90 border border-sky-500/30 rounded-xl p-4 space-y-2">
+          <div class="flex items-center gap-2 text-sky-400 font-semibold text-xs uppercase tracking-wider">
+            <span class="w-5 h-5 rounded-full bg-sky-500/20 flex items-center justify-center text-[11px]">1</span>
+            Ecuación Diferencial de Movimiento (Equilibrio Dinámico)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-math">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-400 block text-[10px] uppercase mb-1">Forma Simbólica</span>
+              <span class="text-white font-semibold">${d.ecuacionMovStr}</span>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-400 block text-[10px] uppercase mb-1">Sustitución Numérica</span>
+              <span class="text-sky-300 font-semibold">${d.ecuacionMovNumStr}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex items-center gap-2 text-sky-400 font-semibold text-xs uppercase tracking-wider">
+            <span class="w-5 h-5 rounded-full bg-sky-500/20 flex items-center justify-center text-[11px]">2</span>
+            Propiedades Dinámicas Fundamentales
+          </div>
+          <div class="text-xs text-slate-300 space-y-1.5 font-math leading-relaxed">
+            <p><span class="text-slate-400">• Frecuencia circular natural (ωn):</span><br>
+               ωn = √(${symK}/${symM}) = 2π·fn = 2π/Tn = <span class="text-sky-300 font-bold">${d.wn.toFixed(4)} rad/s</span></p>
+            <p><span class="text-slate-400">• Frecuencia cíclica (fn) y Período (Tn):</span><br>
+               fn = <span class="text-sky-300 font-bold">${d.fn.toFixed(4)} Hz</span> &nbsp;|&nbsp; Tn = <span class="text-sky-300 font-bold">${d.Tn.toFixed(4)} s</span></p>
+            <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
+              ${symM} = ${d.m.toFixed(2)} ${unM} &nbsp;|&nbsp; ${symK} = ${d.k.toFixed(2)} ${unK}
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex items-center gap-2 text-emerald-400 font-semibold text-xs uppercase tracking-wider">
+            <span class="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-[11px]">3</span>
+            Parámetros de Amortiguamiento y Clasificación
+          </div>
+          <div class="text-xs text-slate-300 space-y-1.5 font-math leading-relaxed">
+            <p><span class="text-slate-400">• Amortiguamiento crítico (${symC},cr):</span><br>
+               ${symC},cr = 2·${symM}·ωn = 2·√(${symK}·${symM}) = <span class="text-emerald-300 font-bold">${d.ccr.toFixed(2)} ${unC}</span></p>
+            <p><span class="text-slate-400">• Razón ζ y Coeficiente ${symC}:</span><br>
+               ζ = ${symC}/${symC},cr = <span class="text-emerald-300 font-bold">${d.zeta.toFixed(4)} (${(d.zeta * 100).toFixed(2)}%)</span> &nbsp;⇒&nbsp; ${symC} = ${d.c.toFixed(2)} ${unC}</p>
+            <p><span class="text-slate-400">• Clasificación:</span>
+               <span class="text-white font-semibold">${d.zeta === 0 ? 'No amortiguado (ζ = 0)' : d.zeta < 1 ? 'Subamortiguado (0 < ζ < 1)' : Math.abs(d.zeta - 1) <= 1e-6 ? 'Críticamente amortiguado (ζ = 1)' : 'Sobreamortiguado (ζ > 1)'}</span></p>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex items-center gap-2 text-indigo-400 font-semibold text-xs uppercase tracking-wider">
+            <span class="w-5 h-5 rounded-full bg-indigo-500/20 flex items-center justify-center text-[11px]">4</span>
+            Ecuación Característica y Raíces (s₁, s₂)
+          </div>
+          <div class="text-xs text-slate-300 space-y-1.5 font-math leading-relaxed">
+            <p><span class="text-slate-400">• Forma general:</span> s² + 2·ζ·ωn·s + ωn² = 0</p>
+            <p><span class="text-slate-400">• Sustitución:</span><br>
+               <span class="text-indigo-300 font-bold">s² + ${(2 * d.zeta * d.wn).toFixed(4)}·s + ${(d.wn * d.wn).toFixed(4)} = 0</span></p>
+            <p><span class="text-slate-400">• Raíces características:</span><br>
+               s₁ = <span class="text-white">${d.s1Str}</span><br>
+               s₂ = <span class="text-white">${d.s2Str}</span></p>
+            ${(d.zeta > 0 && d.zeta < 1) ? `<p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">ωd = ωn·√(1 - ζ²) = <span class="text-white">${d.wd.toFixed(4)} rad/s</span> | Td = <span class="text-white">${d.Td.toFixed(4)} s</span></p>` : ''}
+          </div>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex items-center gap-2 text-amber-400 font-semibold text-xs uppercase tracking-wider">
+            <span class="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center text-[11px]">5</span>
+            Solución Analítica ${symQ}(t) y Reacción en Apoyo
+          </div>
+          <div class="text-xs text-slate-300 space-y-1.5 font-math leading-relaxed">
+            <p><span class="text-slate-400">• Escenario:</span> <span class="text-amber-300 font-semibold">${d.escenario}</span></p>
+            <p><span class="text-slate-400">• Fórmula teórica:</span><br><span class="text-slate-200">${d.formulaTeoricaStr}</span></p>
+            <p><span class="text-slate-400">• Constantes por C.I. (${symQ}₀=${d.q0}, ${symQ}'₀=${d.qd0}):</span><br><span class="text-slate-200">${d.constantesStr}</span></p>
+            ${bloqueForzada}
+            <div class="p-2.5 rounded-lg bg-slate-900 border border-sky-500/30 text-[11px] text-sky-300 break-words font-semibold">
+              ${d.ecuacionStr}
+            </div>
+            <p><span class="text-emerald-400">• Reacción / Cortante máx. |${symK}·${symQ} + ${symC}·${symQ}'|máx:</span>
+               <span class="text-emerald-300 font-bold">${d.cortanteMax.toFixed(2)} ${unF}</span></p>
+          </div>
+        </div>
+      `;
+      document.getElementById('contenedor-pasos').innerHTML = html;
+    }
+
+    function copiarResultados() {
+      const d = estado.datos;
+      const texto = `DINÁMICA ESTRUCTURAL 1GDL (${estado.modo.toUpperCase()})
+1. Ecuación de Movimiento: ${d.ecuacionMovStr}  =>  ${d.ecuacionMovNumStr}
+2. Propiedades: Tn = ${d.Tn.toFixed(4)} s | fn = ${d.fn.toFixed(4)} Hz | ωn = ${d.wn.toFixed(4)} rad/s | m = ${d.m.toFixed(2)} | k = ${d.k.toFixed(2)}
+3. Amortiguamiento: ζ = ${d.zeta.toFixed(4)} | c_cr = ${d.ccr.toFixed(2)} | c = ${d.c.toFixed(2)}
+4. Ecuación Característica: s² + ${(2 * d.zeta * d.wn).toFixed(4)}s + ${(d.wn * d.wn).toFixed(4)} = 0 -> s1 = ${d.s1Str}, s2 = ${d.s2Str}
+5. Solución (${d.escenario}):
+   Fórmula: ${d.formulaTeoricaStr}
+   Constantes: ${d.constantesStr}
+   Ecuación: ${d.ecuacionStr}
+   Reacción máx: ${d.cortanteMax.toFixed(2)}`;
+
+      navigator.clipboard?.writeText(texto).catch(() => {
+        const temp = document.createElement('textarea');
+        temp.value = texto;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+      });
+
+      const btn = document.getElementById('btn-copiar');
+      btn.innerHTML = '<i class="fa-solid fa-check text-emerald-400"></i> ¡Copiado!';
+      setTimeout(() => { btn.innerHTML = '<i class="fa-regular fa-copy"></i> Copiar procedimiento'; }, 2000);
+    }
+
+    function exportarCSV() {
+      const { t, q, qd, fInst } = estado.serieTiempo;
+      const { m, k } = estado.datos;
+      const esRot = (estado.modo === 'rotacion');
+      let csv = esRot
+        ? 't [s],theta [rad],theta_dot [rad/s],M_ext [N*m],E_cinetica [J],E_potencial [J]\n'
+        : 't [s],u [m],u_dot [m/s],F_ef [N],E_cinetica [J],E_potencial [J]\n';
+
+      for (let i = 0; i < t.length; i++) {
+        const ec = 0.5 * m * qd[i] * qd[i];
+        const ep = 0.5 * k * q[i] * q[i];
+        csv += `${t[i].toFixed(4)},${q[i].toFixed(6)},${qd[i].toFixed(6)},${fInst[i].toFixed(4)},${ec.toFixed(6)},${ep.toFixed(6)}\n`;
+      }
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `simulacion_1gdl_${estado.modo}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function setTabGrafica(tab) {
+      estado.animacion.tabGrafica = tab;
+      ['tiempo', 'fase', 'espectro'].forEach(t => {
+        const btn = document.getElementById('tab-graf-' + t);
+        btn.className = (t === tab)
+          ? "px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-600 text-white"
+          : "px-2.5 py-1 text-[11px] font-medium rounded-md text-slate-400 hover:text-white";
+      });
+
+      const ley = document.getElementById('leyenda-grafica');
+      if (tab === 'tiempo') {
+        ley.innerHTML = '<span class="inline-block w-2.5 h-0.5 bg-sky-400 mr-1 align-middle"></span> Respuesta &nbsp; <span class="inline-block w-2.5 h-0.5 bg-rose-400 mr-1 align-middle"></span> Envolvente / Estacionaria';
+      } else if (tab === 'fase') {
+        ley.innerHTML = '<span class="inline-block w-2.5 h-0.5 bg-emerald-400 mr-1 align-middle"></span> Trayectoria de Fase (Desplazamiento vs Velocidad)';
+      } else {
+        ley.innerHTML = '<span class="inline-block w-2.5 h-0.5 bg-amber-400 mr-1 align-middle"></span> Curva Rd(β) actual &nbsp; <span class="inline-block w-2.5 h-0.5 bg-slate-500 mr-1 align-middle"></span> Ref. ζ=5%';
+      }
+      dibujarGrafica2D();
+    }
+
+    function dibujarGrafica2D() {
+      const canvas = document.getElementById('canvas-grafica');
+      const parent = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = parent.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width, H = rect.height;
+      const padL = 50, padR = 18, padT = 20, padB = 32;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      ctx.clearRect(0, 0, W, H);
+
+      const { t, q, qd, envPos, envNeg, maxAbsQ, maxAbsQd } = estado.serieTiempo;
+      if (t.length === 0) return;
+
+      const esRot = (estado.modo === 'rotacion');
+      const simQ = esRot ? 'θ [rad]' : 'u [m]';
+      const simQd = esRot ? "θ' [rad/s]" : "u' [m/s]";
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (i / 4) * plotH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      }
+      for (let i = 0; i <= 5; i++) {
+        const x = padL + (i / 5) * plotW;
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+      }
+
+      const fracT = Math.min(1, Math.max(0, estado.animacion.tActual / estado.datos.tmax));
+      const idxActual = Math.min(t.length - 1, Math.floor(fracT * (t.length - 1)));
+
+      if (estado.animacion.tabGrafica === 'tiempo') {
+        const yZero = padT + plotH / 2;
+        const yMax = maxAbsQ * 1.15;
+
+        ctx.strokeStyle = '#475569';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(padL + plotW, yZero); ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (envPos[0] !== null) {
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          for (let i = 0; i < t.length; i++) {
+            const x = padL + (t[i] / estado.datos.tmax) * plotW;
+            const y = yZero - (envPos[i] / yMax) * (plotH / 2);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          ctx.beginPath();
+          for (let i = 0; i < t.length; i++) {
+            const x = padL + (t[i] / estado.datos.tmax) * plotW;
+            const y = yZero - (envNeg[i] / yMax) * (plotH / 2);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < t.length; i++) {
+          const x = padL + (t[i] / estado.datos.tmax) * plotW;
+          const y = yZero - (q[i] / yMax) * (plotH / 2);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const xCur = padL + (t[idxActual] / estado.datos.tmax) * plotW;
+        const yCur = yZero - (q[idxActual] / yMax) * (plotH / 2);
+
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(xCur, padT); ctx.lineTo(xCur, padT + plotH); ctx.stroke();
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(xCur, yCur, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`+${yMax.toFixed(3)}`, padL - 6, padT + 8);
+        ctx.fillText('0', padL - 6, yZero + 3);
+        ctx.fillText(`-${yMax.toFixed(3)}`, padL - 6, padT + plotH);
+
+        ctx.textAlign = 'center';
+        ctx.fillText('0s', padL, H - 10);
+        ctx.fillText(`${(estado.datos.tmax / 2).toFixed(1)}s`, padL + plotW / 2, H - 10);
+        ctx.fillText(`${estado.datos.tmax.toFixed(1)}s`, padL + plotW, H - 10);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText(simQ, padL + 6, padT + 12);
+
+      } else if (estado.animacion.tabGrafica === 'fase') {
+        const xZero = padL + plotW / 2;
+        const yZero = padT + plotH / 2;
+        const xMax = maxAbsQ * 1.15;
+        const yMax = maxAbsQd * 1.15;
+
+        ctx.strokeStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(padL, yZero); ctx.lineTo(padL + plotW, yZero);
+        ctx.moveTo(xZero, padT); ctx.lineTo(xZero, padT + plotH);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < t.length; i++) {
+          const x = xZero + (q[i] / xMax) * (plotW / 2);
+          const y = yZero - (qd[i] / yMax) * (plotH / 2);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i <= idxActual; i++) {
+          const x = xZero + (q[i] / xMax) * (plotW / 2);
+          const y = yZero - (qd[i] / yMax) * (plotH / 2);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const xCur = xZero + (q[idxActual] / xMax) * (plotW / 2);
+        const yCur = yZero - (qd[idxActual] / yMax) * (plotH / 2);
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(xCur, yCur, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.textAlign = 'left'; ctx.fillText(simQd, xZero + 6, padT + 12);
+        ctx.textAlign = 'right'; ctx.fillText(simQ, padL + plotW - 4, yZero - 6);
+
+      } else {
+        // ESPECTRO DE AMPLIFICACIÓN Rd(β)
+        const maxBeta = 3.0;
+        const maxRd = 8.0;
+        const mapX = (b) => padL + (b / maxBeta) * plotW;
+        const mapY = (r) => padT + plotH - (Math.min(r, maxRd) / maxRd) * plotH;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(mapX(1), padT); ctx.lineTo(mapX(1), padT + plotH); ctx.stroke();
+        ctx.restore();
+
+        // Curva referencia ζ = 0.05
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let b = 0; b <= maxBeta; b += 0.015) {
+          const r = 1 / Math.sqrt(Math.pow(1 - b * b, 2) + Math.pow(2 * 0.05 * b, 2));
+          const x = mapX(b), y = mapY(r);
+          if (b === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Curva actual
+        const z = estado.datos.zeta;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let b = 0; b <= maxBeta; b += 0.01) {
+          const d = Math.sqrt(Math.pow(1 - b * b, 2) + Math.pow(2 * z * b, 2));
+          const r = d > 1e-4 ? 1 / d : maxRd;
+          const x = mapX(b), y = mapY(r);
+          if (b === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Punto de operación actual
+        if (Math.abs(estado.datos.F0) > 1e-12 && estado.datos.beta <= maxBeta) {
+          const px = mapX(estado.datos.beta);
+          const py = mapY(estado.datos.esResonancia ? maxRd : estado.datos.Rd);
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText('8.0', padL - 6, padT + 4);
+        ctx.fillText('4.0', padL - 6, padT + plotH / 2 + 3);
+        ctx.fillText('0.0', padL - 6, padT + plotH + 3);
+
+        ctx.textAlign = 'center';
+        ctx.fillText('0.0', padL, H - 10);
+        ctx.fillText('β=1 (Res.)', mapX(1), H - 10);
+        ctx.fillText('2.0', mapX(2), H - 10);
+        ctx.fillText('3.0', mapX(3), H - 10);
+
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fbbf24';
+        ctx.fillText(`Rd(β) | ζ = ${(z * 100).toFixed(1)}%`, padL + 8, padT + 13);
+      }
+    }
+
+    // ==================== VISOR 3D (THREE.JS) ====================
+    let scene, camera, renderer, controls;
+    let grupoTraslacion, grupoRotacion, grupoAmortiguador;
+    let losaSuperior, colIzq, colDer, flechaFuerza, pistonAmortiguador, bloqueRotacional;
+
+    function guardarVerticesBase(mesh) {
+      const pos = mesh.geometry.attributes.position;
+      const baseX = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) baseX[i] = pos.getX(i);
+      mesh.userData.baseX = baseX;
+    }
+
+    function iniciarThreeJS() {
+      const container = document.getElementById('contenedor-3d');
+      const w = container.clientWidth || 600, h = container.clientHeight || 360;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090d16);
+      scene.fog = new THREE.FogExp2(0x090d16, 0.032);
+
+      camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      camera.position.set(6.8, 4.8, 8.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0.3, 2.0, 0);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(8, 14, 10);
+      dirLight.castShadow = true;
+      scene.add(dirLight);
+
+      const pointLight = new THREE.PointLight(0x38bdf8, 0.6, 22);
+      pointLight.position.set(-5, 6, 5);
+      scene.add(pointLight);
+
+      scene.add(new THREE.GridHelper(18, 18, 0x334155, 0x1e293b));
+
+      const baseMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(8.2, 0.35, 3.6),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.2 })
+      );
+      baseMesh.position.set(0.5, 0.175, 0);
+      baseMesh.receiveShadow = true;
+      scene.add(baseMesh);
+
+      // --- TRASLACIÓN ---
+      grupoTraslacion = new THREE.Group();
+      scene.add(grupoTraslacion);
+
+      const zapataGeo = new THREE.BoxGeometry(0.7, 0.25, 2.4);
+      const zapataMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+      const zapIzq = new THREE.Mesh(zapataGeo, zapataMat); zapIzq.position.set(-2.0, 0.45, 0);
+      const zapDer = new THREE.Mesh(zapataGeo, zapataMat); zapDer.position.set(2.0, 0.45, 0);
+      grupoTraslacion.add(zapIzq, zapDer);
+
+      const colMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.4 });
+      colIzq = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2, 16, 24), colMat);
+      colDer = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2, 16, 24), colMat);
+      colIzq.position.set(-2.0, 2.15, 0);
+      colDer.position.set(2.0, 2.15, 0);
+      guardarVerticesBase(colIzq);
+      guardarVerticesBase(colDer);
+      grupoTraslacion.add(colIzq, colDer);
+
+      losaSuperior = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 0.45, 2.5),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.5 })
+      );
+      losaSuperior.position.set(0, 3.95, 0);
+      losaSuperior.castShadow = true;
+
+      const masaBloque = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.55, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.4 })
+      );
+      masaBloque.position.set(0, 0.48, 0);
+      losaSuperior.add(masaBloque);
+
+      flechaFuerza = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(-3.8, 0, 0), 1.3, 0xf43f5e, 0.35, 0.22);
+      losaSuperior.add(flechaFuerza);
+      grupoTraslacion.add(losaSuperior);
+
+      // AMORTIGUADOR VISCOSO 3D (muro fijo derecho + cilindro + pistón móvil)
+      grupoAmortiguador = new THREE.Group();
+      const muroFijo = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 4.1, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+      );
+      muroFijo.position.set(4.15, 2.35, 0);
+      grupoAmortiguador.add(muroFijo);
+
+      const cilindro = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 1.0, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.35, metalness: 0.3 })
+      );
+      cilindro.rotation.z = Math.PI / 2;
+      cilindro.position.set(3.55, 3.95, 0);
+      grupoAmortiguador.add(cilindro);
+
+      pistonAmortiguador = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.09, 1.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.7 })
+      );
+      pistonAmortiguador.rotation.z = Math.PI / 2;
+      pistonAmortiguador.position.set(2.95, 3.95, 0);
+      grupoAmortiguador.add(pistonAmortiguador);
+      grupoTraslacion.add(grupoAmortiguador);
+
+      // --- ROTACIÓN ---
+      grupoRotacion = new THREE.Group();
+      grupoRotacion.visible = false;
+      scene.add(grupoRotacion);
+
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.45, 1.6, 20),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5 })
+      );
+      pedestal.position.set(0, 1.1, 0);
+      grupoRotacion.add(pedestal);
+
+      const resMat = new THREE.MeshStandardMaterial({ color: 0x10b981, wireframe: true });
+      const resIzq = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 10, 8), resMat); resIzq.position.set(-1.8, 1.0, 0);
+      const resDer = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 10, 8), resMat); resDer.position.set(1.8, 1.0, 0);
+      grupoRotacion.add(resIzq, resDer);
+
+      bloqueRotacional = new THREE.Group();
+      bloqueRotacional.position.set(0, 1.9, 0);
+      const vigaRot = new THREE.Mesh(
+        new THREE.BoxGeometry(5.0, 0.4, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.4 })
+      );
+      const mastil = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+      mastil.position.set(0, 1.2, 0);
+      const esferaTop = new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 20), new THREE.MeshStandardMaterial({ color: 0xf43f5e }));
+      esferaTop.position.set(0, 2.3, 0);
+      bloqueRotacional.add(vigaRot, mastil, esferaTop);
+      grupoRotacion.add(bloqueRotacional);
+
+      window.addEventListener('resize', onResize);
+    }
+
+    function actualizarVisibilidadModelo3D() {
+      if (!grupoTraslacion || !grupoRotacion) return;
+      const esRot = (estado.modo === 'rotacion');
+      grupoTraslacion.visible = !esRot;
+      grupoRotacion.visible = esRot;
+    }
+
+    function deformarColumna(mesh, desplazamientoU) {
+      const pos = mesh.geometry.attributes.position;
+      const baseX = mesh.userData.baseX;
+      const H = 3.2;
+      for (let i = 0; i < pos.count; i++) {
+        const yLocal = pos.getY(i);
+        const s = (yLocal + H / 2) / H;
+        const defX = desplazamientoU * (3 * s * s - 2 * s * s * s);
+        pos.setX(i, baseX[i] + defX);
+      }
+      pos.needsUpdate = true;
+    }
+
+    function actualizarModelo3D(qVal, fVal) {
+      const escala = parseFloat(document.getElementById('rng-escala').value) || 1.5;
+      const maxQ = estado.serieTiempo.maxAbsQ || 0.1;
+
+      if (estado.modo === 'traslacion') {
+        const uVisual = Math.max(-1.05, Math.min(1.05, (qVal / maxQ) * 0.95 * (escala / 1.5)));
+        losaSuperior.position.x = uVisual;
+        deformarColumna(colIzq, uVisual);
+        deformarColumna(colDer, uVisual);
+
+        if (pistonAmortiguador) {
+          const xLosaDer = 2.4 + uVisual;
+          const xCilindro = 3.55;
+          pistonAmortiguador.position.x = (xLosaDer + xCilindro) * 0.5;
+          const largo = Math.max(0.25, xCilindro - xLosaDer + 0.35);
+          pistonAmortiguador.scale.y = largo / 1.4;
+        }
+
+        if (Math.abs(estado.datos.F0) > 1e-12) {
+          flechaFuerza.visible = true;
+          const normF = Math.max(-1, Math.min(1, fVal / Math.abs(estado.datos.F0)));
+          const dir = normF >= 0 ? 1 : -1;
+          const len = Math.max(0.3, Math.abs(normF) * 1.6);
+          flechaFuerza.setDirection(new THREE.Vector3(dir, 0, 0));
+          flechaFuerza.setLength(len, 0.35, 0.22);
+          flechaFuerza.position.x = dir > 0 ? (-2.55 - len) : (-2.55);
+        } else {
+          flechaFuerza.visible = false;
+        }
+      } else {
+        const thetaVisual = (qVal / maxQ) * 0.45 * (escala / 1.5);
+        bloqueRotacional.rotation.z = -thetaVisual;
+      }
+    }
+
+    function setCamara3D(vista) {
+      estado.animacion.autoRotar = false;
+      controls.autoRotate = false;
+      document.getElementById('btn-auto-rotar').classList.remove('bg-sky-600', 'text-white');
+      if (vista === 'iso') camera.position.set(6.8, 4.8, 8.8);
+      else if (vista === 'frontal') camera.position.set(0.3, 2.6, 11.2);
+      else if (vista === 'superior') camera.position.set(0.3, 12.0, 0.1);
+      controls.target.set(0.3, 2.0, 0);
+      controls.update();
+    }
+
+    function toggleAutoRotar() {
+      estado.animacion.autoRotar = !estado.animacion.autoRotar;
+      controls.autoRotate = estado.animacion.autoRotar;
+      controls.autoRotateSpeed = 3.0;
+      document.getElementById('btn-auto-rotar').classList.toggle('bg-sky-600', estado.animacion.autoRotar);
+      document.getElementById('btn-auto-rotar').classList.toggle('text-white', estado.animacion.autoRotar);
+    }
+
+    function togglePlay() {
+      estado.animacion.jugando = !estado.animacion.jugando;
+      document.getElementById('icon-play-pause').className = estado.animacion.jugando ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+      document.getElementById('txt-play-pause').textContent = estado.animacion.jugando ? 'Pausar' : 'Reanudar';
+      if (estado.animacion.jugando) estado.animacion.ultimoFrame = performance.now();
+    }
+
+    function reiniciarAnimacion() {
+      estado.animacion.tActual = 0;
+      estado.animacion.ultimoFrame = performance.now();
+      dibujarGrafica2D();
+    }
+
+    function onResize() {
+      const container = document.getElementById('contenedor-3d');
+      if (container && renderer && camera) {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      }
+      dibujarGrafica2D();
+    }
+
+    function loopAnimacion(ahora) {
+      requestAnimationFrame(loopAnimacion);
+      const dt = Math.min(0.05, (ahora - estado.animacion.ultimoFrame) / 1000);
+      estado.animacion.ultimoFrame = ahora;
+
+      if (estado.animacion.jugando) {
+        const vel = parseFloat(document.getElementById('sel-velocidad').value) || 1.0;
+        estado.animacion.tActual += dt * vel;
+        if (estado.animacion.tActual > estado.datos.tmax) estado.animacion.tActual = 0;
+      }
+
+      const { t, q, qd, fInst } = estado.serieTiempo;
+      if (t.length > 0) {
+        const frac = Math.min(1, Math.max(0, estado.animacion.tActual / estado.datos.tmax));
+        const idx = Math.min(t.length - 1, Math.floor(frac * (t.length - 1)));
+        const qVal = q[idx], qdVal = qd[idx], fVal = fInst[idx];
+
+        const esRot = (estado.modo === 'rotacion');
+        document.getElementById('hud-t').textContent = `${estado.animacion.tActual.toFixed(2)} s`;
+        document.getElementById('hud-q').textContent = `${qVal.toFixed(4)} ${esRot ? 'rad' : 'm'}`;
+        document.getElementById('hud-qd').textContent = `${qdVal.toFixed(4)} ${esRot ? 'rad/s' : 'm/s'}`;
+        if (Math.abs(estado.datos.F0) > 1e-12) {
+          document.getElementById('hud-f').textContent = `${fVal.toFixed(1)} ${esRot ? 'N·m' : 'N'}`;
+        }
+
+        actualizarModelo3D(qVal, fVal);
+        if (estado.animacion.jugando) dibujarGrafica2D();
+      }
+
+      if (controls) controls.update();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      iniciarThreeJS();
+      cargarPreset('subamort');
+      estado.animacion.ultimoFrame = performance.now();
+      requestAnimationFrame(loopAnimacion);
+    });
+  </script>
+</body>
+</html>
